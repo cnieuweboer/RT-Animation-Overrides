@@ -1,5 +1,5 @@
-Animation Overrides 2.6.2
-Warhammer 40,000 Rogue Trader 1.7.0.2260
+Animation Overrides 2.7.0
+Warhammer 40,000 Rogue Trader 1.7.2.2549
 
 Install the ZIP with ModFinder RT while the game is closed. For manual
 installation, extract CassiaWalkDirect into UnityModManager. The folder
@@ -12,7 +12,7 @@ You can configure a companion before they return to the active party.
 
 Aeldari, Harlequin and Space Marine combat automatically switch to Human while either hand uses a
 one-handed or two-handed hammer animation style. Switching away restores
-Aeldari combat. Your selected style stays saved.
+the selected combat style. Your selection stays saved.
 
 Harlequin attacks fall back to Aeldari, then Human when the requested
 attack is missing. Hammer loadouts still use the full Human combat set.
@@ -64,3 +64,5 @@ and animations authored for a different build may look wrong. Use Remove to reve
 
 To uninstall, close the game and remove CassiaWalkDirect through ModFinder
 or delete its folder. Back up Settings.xml first if you want to keep choices.
+
+The optional Chorda add-on enables Chorda for Walk, Run, Standing idle and Timed Idles. Missing add-on choices revert to Default without deleting the saved choice.

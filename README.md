@@ -1,6 +1,8 @@
 # Animation Overrides
 
-A Unity Mod Manager mod for **Warhammer 40,000 Rogue Trader**. Version 2.6.2 was built for game version 1.7.0.2260.
+A Unity Mod Manager mod for **Warhammer 40,000 Rogue Trader**. Version 2.7.0 was built for game version 1.7.2.2549.
+
+The optional Chorda add-on adds Chorda to Walk, Run, Standing idle and Timed Idles when it detects a compatible installation. Without it, saved Chorda choices use Default. Existing Cassia choices are unchanged.
 
 Choose animations separately for each character and campaign. Open **Ctrl+F10**, select **Animation Overrides**, then choose a character.
 
@@ -15,7 +17,7 @@ Choose animations separately for each character and campaign. Open **Ctrl+F10**,
 
 Aeldari, Harlequin and Space Marine combat automatically switch to Human while either hand uses a
 one-handed or two-handed hammer animation style. Switching away restores
-Aeldari combat. Your selected style stays saved.
+the selected combat style. Your selection stays saved.
 
 Harlequin attacks fall back to Aeldari, then Human when the requested
 attack is missing. Hammer loadouts still use the full Human combat set.
@@ -49,3 +51,17 @@ The script compiles [Main.cs](Main.cs) against local game assemblies and writes 
 The optional `-Test` flag checks settings migration, profile isolation, option encoding and Harmony patch installation in a separate process. Check animation playback and transitions in game after game updates.
 
 The repository excludes game assemblies, animation assets and player settings.
+
+## Optional Chorda add-on 0.2.2
+
+Install the two ModFinder ZIPs separately, with Animation Overrides 2.7.0 first. Chorda requires a local Dark Heresy Playtest 0.4.0.768 installation. The standard mod works independently. The add-on checks the same Steam library by default. You can set a different installation folder in Ctrl+F10 under **Animation Overrides - Chorda**. See the [add-on guide](ChordaAnimations/Readme.txt) for setup and removal.
+
+Chorda's run combines Cassia's stride with the cigarette-holding arm from Chorda's walk. The mouthpiece and smoke come from Rogue Trader. The add-on reads five clips from the local playtest at runtime. Neither ZIP includes game assets.
+
+Build the add-on from the repository root with the following command.
+
+```powershell
+.\ChordaAnimations\build.ps1 -GameDir 'D:\SteamLibrary\steamapps\common\Warhammer 40,000 Rogue Trader' -Test
+```
+
+The add-on ZIP is written to `ChordaAnimations/build/`. For the optional offline tests, build the base project first and install the supported playtest alongside Rogue Trader. Omit `-Test` to compile without the playtest.

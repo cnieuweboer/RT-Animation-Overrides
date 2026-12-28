@@ -11,6 +11,18 @@ class Test{
  try{Run();return 0;}catch(Exception e){Console.WriteLine(e);return 1;}}
  static void Run(){
  var t=typeof(CassiaWalkDirect.Main);
+ var effective=t.Assembly.GetType("CassiaWalkDirect.Profile").GetMethod("Effective",BindingFlags.NonPublic|BindingFlags.Instance);
+ for(int bits=0;bits<16;bits++){
+  var p=new CassiaWalkDirect.Profile{Combat=CassiaWalkDirect.Style.Aeldari,StandardRunSpeed=true};
+  var names=new[]{"Walk","Run","Standing","Timed"};
+  for(int j=0;j<4;j++)p.GetType().GetField(names[j]).SetValue(p,(bits&(1<<j))!=0?CassiaWalkDirect.Style.Chorda:CassiaWalkDirect.Style.Cassia);
+  int saved=p.Code();
+  var off=(CassiaWalkDirect.Profile)effective.Invoke(p,new object[]{false});
+  var on=(CassiaWalkDirect.Profile)effective.Invoke(p,new object[]{true});
+  if(saved!=on.Code()||off.Combat!=p.Combat||!off.StandardRunSpeed)throw new Exception("profile mutation");
+  for(int j=0;j<4;j++)if((CassiaWalkDirect.Style)p.GetType().GetField(names[j]).GetValue(off)!=((bits&(1<<j))!=0?CassiaWalkDirect.Style.Default:CassiaWalkDirect.Style.Cassia))throw new Exception("fallback");
+ }
+ Console.WriteLine("All 16 Chorda combinations passed with and without provider.");
  var ser=new System.Xml.Serialization.XmlSerializer(typeof(CassiaWalkDirect.Settings));
  var s=(CassiaWalkDirect.Settings)ser.Deserialize(new StringReader("<Settings><UseCassiaWalk>true</UseCassiaWalk><UseCassiaRun>true</UseCassiaRun><UseCassiaIdle>true</UseCassiaIdle><UseCassiaVariants>true</UseCassiaVariants></Settings>"));
  if(s.Find("campaign","hero",false)!=null||s.Profiles.Count!=0)throw new Exception("legacy flags created a profile");
@@ -44,7 +56,7 @@ class Test{
    throw new Exception("Human combat migration");
  }
  var codes=new HashSet<int>();
- for(int w=0;w<8;w++)for(int r=0;r<18;r++)for(int i=0;i<18;i++)for(int v=0;v<18;v++)foreach(int c in Enumerable.Range(0,18)){
+ for(int w=0;w<19;w++)for(int r=0;r<19;r++)for(int i=0;i<19;i++)for(int v=0;v<19;v++)foreach(int c in Enumerable.Range(0,18)){
   var p=new CassiaWalkDirect.Profile{Walk=(CassiaWalkDirect.Style)w,Run=(CassiaWalkDirect.Style)r,Standing=(CassiaWalkDirect.Style)i,Timed=(CassiaWalkDirect.Style)v,Combat=(CassiaWalkDirect.Style)c};
   if(!codes.Add(p.Code()))throw new Exception("collision");
   p.StandardRunSpeed=true;
@@ -127,12 +139,3 @@ class Test{
  }
  Console.WriteLine("All Harmony hooks installed in offline process.");
  }}
-
-
-
-
-
-
-
-
-

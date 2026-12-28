@@ -29,11 +29,23 @@ using Variant=Kingmaker.Visual.Animation.Kingmaker.Actions.UnitAnimationActionVa
 
 
 namespace CassiaWalkDirect {
- public enum Style { Default,Basic,Cassia,BladeDancer,Aeldari,Argenta,Pasqal,Stella,MutantMale,MutantFemale,Corrupted,SpaceMarine,Harlequin,HumanMale,HumanFemale,BladeDancerMale,BladeDancerFemale,Mutant }
+ public enum Style { Default,Basic,Cassia,BladeDancer,Aeldari,Argenta,Pasqal,Stella,MutantMale,MutantFemale,Corrupted,SpaceMarine,Harlequin,HumanMale,HumanFemale,BladeDancerMale,BladeDancerFemale,Mutant,Chorda }
  public sealed class Profile {
   public string Campaign,Unit;
   public Style Walk,Run,Standing,Timed,Combat;
   public bool StandardRunSpeed;
+  internal int ChordaMask(){
+   return (Walk==Style.Chorda?1:0)|(Run==Style.Chorda?2:0)|(Standing==Style.Chorda?4:0)|(Timed==Style.Chorda?8:0);
+  }
+  internal Profile Effective(bool available){
+   if(available||ChordaMask()==0)return this;
+   var p=(Profile)MemberwiseClone();
+   if(p.Walk==Style.Chorda)p.Walk=Style.Default;
+   if(p.Run==Style.Chorda)p.Run=Style.Default;
+   if(p.Standing==Style.Chorda)p.Standing=Style.Default;
+   if(p.Timed==Style.Chorda)p.Timed=Style.Default;
+   return p;
+  }
   public int Code(){return (int)Walk|((int)Run<<5)|((int)Standing<<10)|((int)Timed<<15)|((int)Combat<<20)|(StandardRunSpeed?1<<25:0);}
   // Legacy choices resolve once when their character is available.
   public bool MigrateChoices(bool female){
@@ -58,6 +70,15 @@ namespace CassiaWalkDirect {
   }
  }
  public static class Main {
+  // Optional provider. No dependency on an add-on assembly or another game.
+  // Callback mask: walk 1, run 2, standing 4, timed 8. Zero releases the actor.
+  static Action<Manager,BaseUnitEntity,int,AnimationClip> chorda;
+  public static void SetChordaProvider(Action<Manager,BaseUnitEntity,int,AnimationClip> provider){
+   if(chorda==provider)return;
+   foreach(var m in live.Where(kv=>kv.Value.chordaMask!=0).Select(kv=>kv.Key).ToArray())Remove(m);
+   chorda=provider;
+   next=0;
+  }
   static Settings settings;
   static UnityModManager.ModEntry entry;
   static bool enabled=true;
@@ -345,7 +366,7 @@ namespace CassiaWalkDirect {
   }
   sealed class Live {
    public string campaign,id;
-   public int code;
+   public int code,chordaMask;
    public bool standardRunSpeed;
    public AnimationSet source,combat,aeldariFallback;
    public Human combatMotion,basicMotion;
@@ -376,7 +397,7 @@ namespace CassiaWalkDirect {
    }
    var basis=combat?combat.GetAction(Kind.LocoMotion) as Human:native;
    if(!basis)throw new InvalidOperationException("Missing combat locomotion");
-   var result=new Live{campaign=p.Campaign,id=p.Unit,code=p.Code(),standardRunSpeed=p.StandardRunSpeed,source=source,combat=combat,timed=Timed(p.Timed,basic)};
+   var result=new Live{campaign=p.Campaign,id=p.Unit,code=p.Code(),chordaMask=p.ChordaMask(),standardRunSpeed=p.StandardRunSpeed,source=source,combat=combat,timed=p.Timed==Style.Chorda?null:Timed(p.Timed,basic)};
    if(p.Combat==Style.Aeldari||p.Combat==Style.Harlequin||p.Combat==Style.SpaceMarine){
     result.basicCombat=female?FemaleStandard():basic;
     result.basicMotion=result.basicCombat.GetAction(Kind.LocoMotion) as Human;
@@ -386,9 +407,9 @@ namespace CassiaWalkDirect {
    result.combatStyle=p.Combat;
    result.combatMotion=combat&&p.Combat!=Style.Pasqal?basis:null;
    // A null override always passes through the game's current choice.
-   result.walking=Gait(p.Walk,false,null,standard.NonCombatWalk.Walking);
-   result.running=Gait(p.Run,true,null,standard.NonCombatWalk.Run);
-   if(p.Standing!=Style.Default)result.standing=Standing(p.Standing,native,standard);
+   result.walking=Gait(p.Walk==Style.Chorda?Style.Cassia:p.Walk,false,null,standard.NonCombatWalk.Walking);
+   result.running=Gait(p.Run==Style.Chorda?Style.Cassia:p.Run,true,null,standard.NonCombatWalk.Run);
+   if(p.Standing!=Style.Default&&p.Standing!=Style.Chorda)result.standing=Standing(p.Standing,native,standard);
    return result;
   }
   static Live For(UnitAnimationActionHandle handle){
@@ -633,6 +654,7 @@ namespace CassiaWalkDirect {
   static void Remove(Manager m){
    Live old;if(!live.TryGetValue(m,out old))return;
    live.Remove(m);
+   if(old.chordaMask!=0)chorda?.Invoke(m,null,0,null);
    try{Refresh(m,old,null);}catch(Exception ex){Error(ex);}
   }
   static void Clear(){foreach(var m in live.Keys.ToArray())Remove(m);}
@@ -666,6 +688,7 @@ namespace CassiaWalkDirect {
     var p=enabled?settings.Find(campaign,id,false):null;
     bool female=(int)u.Gender!=0;
     if(p!=null)migrated|=p.MigrateChoices(female);
+    p=p?.Effective(chorda!=null);
     int code=p==null?0:p.Code();
     Live old;live.TryGetValue(m,out old);
     var source=m.AnimationSet;
@@ -684,7 +707,10 @@ namespace CassiaWalkDirect {
     try{
      var current=Build(p,source,female);
      live[m]=current;
-     try{Refresh(m,old,current);}catch{Remove(m);throw;}
+     try{
+      if(current.chordaMask!=0||old?.chordaMask>0)chorda?.Invoke(m,u,current.chordaMask,current.standing?current.standing.AnimationClip:null);
+      Refresh(m,old,current);
+     }catch{Remove(m);throw;}
      notices.Remove(id);retry.Remove(id);
      entry.Logger.Log("Applied animation choices for "+u.CharacterName+" ("+source.name+").");
     }catch(Exception ex){
@@ -706,6 +732,7 @@ namespace CassiaWalkDirect {
    (Style.BladeDancerFemale,"Blade Dancer (female)"),
    (Style.BladeDancerMale,"Blade Dancer (male)"),
    (Style.Cassia,"Cassia"),
+   (Style.Chorda,"Chorda"),
    (Style.Corrupted,"Corrupted Human"),
    (Style.Harlequin,"Harlequin"),
    (Style.Basic,"Human"),
@@ -735,7 +762,16 @@ namespace CassiaWalkDirect {
   static readonly int combatChoices=Choices(Style.HumanMale,Style.HumanFemale,Style.BladeDancerMale,Style.BladeDancerFemale,Style.Aeldari,
    Style.Pasqal,Style.SpaceMarine,Style.Harlequin);
 
-  static Style StyleRow(string title,Style value,int mask){
+  static Style StyleRow(string title,Style value,int mask,bool allowChorda=true){
+   if(allowChorda&&chorda!=null)mask|=1<<(int)Style.Chorda;
+   if(value==Style.Chorda&&chorda==null){
+    GUILayout.BeginHorizontal();
+    GUILayout.Label(title,GUILayout.Width(CategoryWidth));
+    GUILayout.Label("Default (Chorda unavailable)",GUILayout.ExpandWidth(false));
+    if(GUILayout.Button("Remove",GUILayout.Width(ButtonWidth)))value=Style.Default;
+    GUILayout.EndHorizontal();
+    return value;
+   }
    return OverrideRow(title,value,Style.Default,
     styleOptions.Where(option=>(mask&(1<<(int)option.Value))!=0));
   }
@@ -796,21 +832,7 @@ namespace CassiaWalkDirect {
    p.StandardRunSpeed=OverrideRow("Run speed",p.StandardRunSpeed,false,fixedSpeedOptions);
    p.Standing=StyleRow("Standing idle",p.Standing,standingChoices);
    p.Timed=StyleRow("Timed Idles",p.Timed,timedChoices);
-   p.Combat=StyleRow("Combat",p.Combat,combatChoices);
+   p.Combat=StyleRow("Combat",p.Combat,combatChoices,false);
    if(migrated||before!=p.Code()){settings.Save(mod);retry.Remove(selected);next=0;}
   }
  } }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
