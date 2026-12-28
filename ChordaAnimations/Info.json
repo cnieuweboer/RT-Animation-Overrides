@@ -1,1 +1,1 @@
-{"Id":"ChordaAnimations","DisplayName":"Animation Overrides - Chorda","Author":"Codex","Version":"0.2.2","ManagerVersion":"0.25.0","Requirements":["CassiaWalkDirect-2.7.0"],"AssemblyName":"ChordaAnimations.dll","EntryMethod":"ChordaAnimations.Main.Load"}
+{"Id":"ChordaAnimations","DisplayName":"Animation Overrides - Chorda","Author":"Codex","Version":"0.2.3","ManagerVersion":"0.25.0","Requirements":["CassiaWalkDirect-2.7.0"],"AssemblyName":"ChordaAnimations.dll","EntryMethod":"ChordaAnimations.Main.Load"}

@@ -52,9 +52,11 @@ The optional `-Test` flag checks settings migration, profile isolation, option e
 
 The repository excludes game assemblies, animation assets and player settings.
 
-## Optional Chorda add-on 0.2.2
+## Optional Chorda add-on 0.2.3
 
 Install the two ModFinder ZIPs separately, with Animation Overrides 2.7.0 first. Chorda requires a local Dark Heresy Playtest 0.4.0.768 installation. The standard mod works independently. The add-on checks the same Steam library by default. You can set a different installation folder in Ctrl+F10 under **Animation Overrides - Chorda**. See the [add-on guide](ChordaAnimations/Readme.txt) for setup and removal.
+
+Chorda stays active during ordinary movement and idles in dialogue and ground cutscenes. Scripted gestures and cinematic clips take priority for each character until they finish fading out.
 
 Chorda's run combines Cassia's stride with the cigarette-holding arm from Chorda's walk. The mouthpiece and smoke come from Rogue Trader. The add-on reads five clips from the local playtest at runtime. Neither ZIP includes game assets.
 

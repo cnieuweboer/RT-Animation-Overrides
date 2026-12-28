@@ -1,4 +1,4 @@
-Animation Overrides - Chorda 0.2.2
+Animation Overrides - Chorda 0.2.3
 
 Install Animation Overrides 2.7.0 or later and this add-on with ModFinder.
 Requires the Dark Heresy Playtest 0.4.0.768
@@ -23,3 +23,7 @@ the add-on becomes available again. Remove a saved choice to clear it.
 To uninstall, close Rogue Trader and remove ChordaAnimations. If also
 removing Animation Overrides, remove the add-on first. No save cleanup
 is required. Back up Settings.xml if you want to keep your preferences.
+
+During dialogue and ground cutscenes, normal idle and movement overrides
+continue. Scripted gestures and cinematic clips take priority for the
+affected character. The game still decides when timed idles can play.

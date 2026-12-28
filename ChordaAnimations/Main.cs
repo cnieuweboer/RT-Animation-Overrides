@@ -1,5 +1,7 @@
 using HarmonyLib;using Manager=Kingmaker.Visual.Animation.Kingmaker.UnitAnimationManager;using Kind=Kingmaker.Visual.Animation.Kingmaker.UnitAnimationType;using UnityEngine;using Kingmaker.BundlesLoading;using Kingmaker;using UnityModManagerNet;using System.Collections.Generic;using Kingmaker.Visual.Animation.Kingmaker.Actions;using System;using System.IO;using System.Text;using Kingmaker.GameModes;
 using Kingmaker.EntitySystem.Entities;
+
+using ActionBase=Kingmaker.Visual.Animation.Actions.AnimationActionBase;
 namespace ChordaAnimations { internal static class Reader {
  static int BE(BinaryReader r,int n){int v=0;while(n-->0)v=v*256+r.ReadByte();return v;}
  static int Len(byte[] b,ref int i,int n){if(n==15){int x;do{x=b[i++];n+=x;}while(x==255);}return n;}
@@ -229,11 +231,42 @@ public sealed class Main {
     };
     return true;
  }
+ internal static bool SupportsMode(GameModeType mode){
+    return mode==GameModeType.Default||mode==GameModeType.Pause||
+           mode==GameModeType.Dialog||mode==GameModeType.Cutscene;
+ }
+ internal static bool Scripted(ActionBase action){
+    // A masked dialogue gesture may be additive. A cutscene clip can have no
+    // specific unit animation type, so identify both by their action classes.
+    return action is UnitAnimationActionDialog||action is UnitAnimationActionClip;
+ }
+ static bool YieldToGame(Manager manager,GameModeType mode){
+    var locomotion=manager.LocoMotionHandle;
+    bool scene=mode==GameModeType.Dialog||mode==GameModeType.Cutscene;
+    var actions=manager.ActiveActions;
+    for(int i=0;i<actions.Count;i++){
+       var h=actions[i];
+       if(h==null||h==locomotion||h.IsFinished)continue;
+       if(Scripted(h.Action)||h.Action is UnitAnimationActionVariantIdle)return true;
+       if(scene&&h.IsStarted&&!h.IsReleased&&(!h.IsAdditive||h.IsExclusive))return true;
+    }
+    // Released gestures can keep influencing the pose while blending out.
+    var clips=manager.ActiveAnimations;
+    for(int i=0;i<clips.Count;i++){
+       var clip=clips[i];
+       var h=clip?.Handle;
+       if(h!=null&&h!=locomotion&&Scripted(h.Action)&&clip.GetWeight()>0.001f)return true;
+    }
+    return false;
+ }
  static bool Intercept(Manager __instance,Kind __0){
     Main actor;
     if(__0!=Kind.VariantIdle||!on||!actors.TryGetValue(__instance,out actor)||actor.failed||
        (actor.mask&8)==0||actor.ready!=__instance||__instance.IsInCombat||__instance.IsInDollRoom||
        __instance.IsInExclusiveState||!__instance.CanRunIdleAction())return true;
+    if(!Game.HasInstance)return true;
+    var mode=Game.Instance.CurrentMode;
+    if(!SupportsMode(mode)||YieldToGame(__instance,mode))return true;
     if(actor.playing==0){
        actor.playing=actor.nextVariant;
        actor.nextVariant=actor.playing%3+1;
@@ -551,7 +584,7 @@ public sealed class Main {
  bool Tick(float dt){
     RestoreHip();
     var player=Game.HasInstance?Game.Instance.Player:null;
-    if(player==null||(Game.Instance.CurrentMode!=GameModeType.Default&&Game.Instance.CurrentMode!=GameModeType.Pause)){EndMotion();return false;}
+    if(player==null||!SupportsMode(Game.Instance.CurrentMode)){EndMotion();return false;}
 
     var view=unit?.View;
     var manager=view?view.AnimationManager:null;
@@ -562,7 +595,7 @@ public sealed class Main {
     if(!manager||!manager.Animator||manager.IsInDollRoom||manager.IsInCombat||
        manager.IsInExclusiveState||manager.IsDead||manager.IsProne||manager.IsSleeping||manager.IsUnconscious||
        manager!=owner){EndMotion();return false;}
-    if(handle!=null&&!action){EndMotion();return false;}
+    if((handle!=null&&!action)||YieldToGame(manager,Game.Instance.CurrentMode)){EndMotion();return false;}
     var clip=active==null?null:active.GetActiveClip();
     if(clip&&checkedClip!=clip){
        checkedClip=clip;
@@ -580,11 +613,6 @@ public sealed class Main {
     bool running=cassia||HoldStop(stopWindow,manager.IsStopping,moving,idle,walkingClip,weight);
     bool walking=!running&&clip&&!runClip&&(walkingClip||(gait&&(moving||manager.IsStopping)));
     if(walking)stopWindow=0;
-    // Leave other standing and timed choices alone, including native variant idles.
-    var actions=manager.ActiveActions;
-    for(int i=0;i<actions.Count;i++){
-       if(actions[i]?.Action is UnitAnimationActionVariantIdle){EndMotion();return false;}
-    }
     if(!running&&runClip&&clip){EndMotion();return false;}
     if(walking&&(mask&1)==0){EndMotion();return false;}
     if(!running&&!walking&&(!idle||moving)){EndMotion();return false;}

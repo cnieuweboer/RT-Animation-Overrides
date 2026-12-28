@@ -1,13 +1,64 @@
 using System;using System.IO;using System.Collections.Generic;using System.Reflection;using System.Linq;using HarmonyLib;
 using Manager=Kingmaker.Visual.Animation.Kingmaker.UnitAnimationManager;
 using Kind=Kingmaker.Visual.Animation.Kingmaker.UnitAnimationType;
+using Mode=Kingmaker.GameModes.GameModeType;
+using Kingmaker.Visual.Animation;
+using Kingmaker.Visual.Animation.Actions;
+using Kingmaker.Visual.Animation.Kingmaker.Actions;
+using UnitHandle=Kingmaker.Visual.Animation.Kingmaker.UnitAnimationActionHandle;
 class Test {
+ static T Blank<T>() where T:class{
+    return (T)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(T));
+ }
+ static void SceneChecks(Type main){
+    var flags=BindingFlags.NonPublic|BindingFlags.Static;
+    var allow=(Func<Mode,bool>)Delegate.CreateDelegate(typeof(Func<Mode,bool>),main.GetMethod("SupportsMode",flags));
+    foreach(var mode in new[]{Mode.Default,Mode.Pause,Mode.Dialog,Mode.Cutscene})
+       if(!allow(mode))throw new Exception("missing mode");
+    foreach(var mode in new[]{Mode.GlobalMap,Mode.CutsceneGlobalMap,Mode.SpaceCombat,Mode.CutsceneProcessionalMap})
+       if(allow(mode))throw new Exception("unrelated mode");
+    var yields=(Func<Manager,Mode,bool>)Delegate.CreateDelegate(typeof(Func<Manager,Mode,bool>),main.GetMethod("YieldToGame",flags));
+    var manager=Blank<Manager>();
+    var actions=new List<AnimationActionHandle>();
+    AccessTools.Field(typeof(Manager),"m_ActiveActions").SetValue(manager,actions);
+    var clips=new List<AnimationBase>();
+    AccessTools.Field(typeof(Manager),"m_ActiveAnimations").SetValue(manager,clips);
+    var loco=Blank<UnitHandle>();
+    AccessTools.Field(typeof(Manager),"m_LocoMotionHandle").SetValue(manager,loco);
+    var action=AccessTools.Field(typeof(AnimationActionHandle),"<Action>k__BackingField");
+    action.SetValue(loco,Blank<WarhammerUnitAnimationActionLocoMotionHuman>());
+    actions.Add(loco);
+    foreach(var mode in new[]{Mode.Dialog,Mode.Cutscene}){
+       if(yields(manager,mode))throw new Exception("ordinary locomotion blocked");
+       foreach(var gesture in new AnimationActionBase[]{Blank<UnitAnimationActionDialog>(),Blank<UnitAnimationActionClip>(),Blank<UnitAnimationActionVariantIdle>()}){
+          var other=Blank<UnitHandle>();
+          action.SetValue(other,gesture);
+          actions.Add(other);
+          if(!yields(manager,mode))throw new Exception("missed scripted animation");
+          actions.Remove(other);
+          if(gesture is UnitAnimationActionClip||gesture is UnitAnimationActionDialog){
+             var clip=Blank<AnimationBlend>();
+             AccessTools.Field(typeof(AnimationBase),"<Handle>k__BackingField").SetValue(clip,other);
+             var weight=AccessTools.Field(typeof(AnimationBlend),"m_Weight");
+             weight.SetValue(clip,0.2f);
+             clips.Add(clip);
+             if(!yields(manager,mode))throw new Exception("interrupted gesture fade");
+             weight.SetValue(clip,0f);
+             if(yields(manager,mode))throw new Exception("blocked after fade");
+             clips.Clear();
+          }
+          if(yields(manager,mode))throw new Exception("failed to resume");
+       }
+    }
+    Console.WriteLine("Dialogue, cutscene, map exclusions, speaker gestures, clip priority, fade and resumption passed.");
+ }
  static int Main(string[] args){
   AppDomain.CurrentDomain.AssemblyResolve+=(s,e)=>{var n=new AssemblyName(e.Name).Name+".dll";var f=args.Select(x=>Path.Combine(x,n)).FirstOrDefault(File.Exists);return f==null?null:Assembly.LoadFrom(f);};
   try{Run(Directory.GetParent(args[1]).Parent.Parent.FullName);return 0;}catch(Exception e){Console.WriteLine(e);return 1;}
  }
  static void Run(string root){
   var main=typeof(ChordaAnimations.Main);
+  SceneChecks(main);
   var mask=(Func<string,bool>)Delegate.CreateDelegate(typeof(Func<string,bool>),main.GetMethod("HoldingArm",BindingFlags.Static|BindingFlags.NonPublic));
   var run=(Func<string,bool>)Delegate.CreateDelegate(typeof(Func<string,bool>),main.GetMethod("CassiaRun",BindingFlags.Static|BindingFlags.NonPublic));
   foreach(var suffix in new[]{"3,144_In","6","1,7_Out"})
